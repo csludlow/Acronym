@@ -5,16 +5,32 @@ test("vendors can open the public workspace through an external link", async ({
   baseURL,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "public", "Public entry-page behavior");
+  if (!baseURL) throw new Error("Set a base URL for the public workspace.");
+  const target = new URL(baseURL);
+  if (
+    !["http:", "https:"].includes(target.protocol) ||
+    target.username ||
+    target.password
+  ) {
+    throw new Error("Use an HTTP or HTTPS test URL without credentials.");
+  }
+  const homepage = new URL("/", target).href;
   await page.route(/https:\/\/(?:use|p)\.typekit\.net\//, (r) => r.abort());
   await page.route("https://vendor-link.example/", (route) =>
     route.fulfill({
       contentType: "text/html",
-      body: `<a href="${baseURL}/">Open Acronym</a>`,
+      body: "<!doctype html><title>Vendor links</title><body></body>",
     }),
   );
   await page.goto("https://vendor-link.example/");
+  await page.evaluate((url) => {
+    const link = document.createElement("a");
+    link.href = url;
+    link.textContent = "Open Acronym";
+    document.body.append(link);
+  }, homepage);
   const navigation = page.waitForResponse(
-    (r) => r.request().isNavigationRequest() && r.url() === `${baseURL}/`,
+    (r) => r.request().isNavigationRequest() && r.url() === homepage,
   );
   await page.getByRole("link", { name: "Open Acronym" }).click();
   expect((await navigation).status()).toBe(200);
